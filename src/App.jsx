@@ -32,6 +32,24 @@ function loadVotes() {
 }
 function saveVotes(v) { localStorage.setItem('mb-votes', JSON.stringify(v)); }
 
+// Pick the single most-eventful day for a team: highest card count,
+// breaking ties by total severity. Skipped the first few days (teams took
+// over on 20 Dec) and the very last day (29 May cap).
+function findBusiestDay(days) {
+  let best = { idx: 0, count: 0, sev: 0 };
+  for (let i = 0; i < days.length; i++) {
+    const d = days[i].date;
+    if (d < '2019-12-23' || d > '2020-05-29') continue;
+    const cards = detect(days, i);
+    const count = cards.length;
+    const sev = cards.reduce((a, c) => a + (Number.isFinite(c.severity) ? c.severity : 0), 0);
+    if (count > best.count || (count === best.count && sev > best.sev)) {
+      best = { idx: i, count, sev };
+    }
+  }
+  return best.idx;
+}
+
 function MiniChart({ chart }) {
   const vals = chart.series.map((p) => p.value).filter((v) => v != null && Number.isFinite(v));
   if (vals.length < 2) return <div className="chart-empty">Not enough data to chart</div>;
@@ -151,7 +169,15 @@ export default function App() {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
-      .then((j) => { if (!cancelled) { setAgg(j); setLoading(false); } })
+      .then((j) => {
+        if (cancelled) return;
+        setAgg(j);
+        // Jump the slider to this team's busiest day so visitors always
+        // land on something real instead of "nothing needs you today".
+        const d = j.days[findBusiestDay(j.days)]?.date;
+        if (d) setDayOffset(daysBetween(SLIDER_START, d));
+        setLoading(false);
+      })
       .catch((e) => { if (!cancelled) { setError(e.message); setLoading(false); } });
     return () => { cancelled = true; };
   }, [team]);
