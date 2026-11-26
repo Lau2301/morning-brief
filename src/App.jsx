@@ -185,38 +185,40 @@ export default function App() {
 
   return (
     <main className="app">
-      <header>
-        <h1>Morning Brief</h1>
-        <div className="useful-rate" title="Act / total votes">
-          {stats.total === 0 ? '—' : `${Math.round((stats.useful / stats.total) * 100)}%`} useful
-          <div className="small">({stats.useful}/{stats.total})</div>
-        </div>
-      </header>
+      <aside className="sidebar">
+        <header>
+          <h1>Morning Brief</h1>
+          <div className="useful-rate" title="Act / total votes">
+            {stats.total === 0 ? '—' : `${Math.round((stats.useful / stats.total) * 100)}%`} useful
+            <div className="small">({stats.useful}/{stats.total})</div>
+          </div>
+        </header>
 
-      <div className="picker">
-        {TEAMS.map((t) => (
-          <button
-            key={t}
-            className={`team ${t === team ? 'active' : ''}`}
-            onClick={() => setTeam(t)}
-          >{t}</button>
-        ))}
-      </div>
-
-      <div className="slider-row">
-        <div className="date-label">{fmtDate(date)}</div>
-        <input
-          type="range"
-          min={0}
-          max={dayCount - 1}
-          value={dayOffset}
-          onChange={(e) => setDayOffset(Number(e.target.value))}
-        />
-        <div className="range-ends">
-          <span>{fmtDate(SLIDER_START).split(',')[1]?.trim()}</span>
-          <span>{fmtDate(SLIDER_END).split(',')[1]?.trim()}</span>
+        <div className="picker">
+          {TEAMS.map((t) => (
+            <button
+              key={t}
+              className={`team ${t === team ? 'active' : ''}`}
+              onClick={() => setTeam(t)}
+            >{t}</button>
+          ))}
         </div>
-      </div>
+
+        <div className="slider-row">
+          <div className="date-label">{fmtDate(date)}</div>
+          <input
+            type="range"
+            min={0}
+            max={dayCount - 1}
+            value={dayOffset}
+            onChange={(e) => setDayOffset(Number(e.target.value))}
+          />
+          <div className="range-ends">
+            <span>{fmtDate(SLIDER_START).split(',')[1]?.trim()}</span>
+            <span>{fmtDate(SLIDER_END).split(',')[1]?.trim()}</span>
+          </div>
+        </div>
+      </aside>
 
       <section className="cards">
         {loading && <div className="status">Loading {team}…</div>}

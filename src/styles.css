@@ -208,3 +208,33 @@ header h1 {
 .actions .act.voted { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .actions .dismiss.voted { background: var(--muted); color: var(--accent-ink); border-color: var(--muted); }
 .actions .nu.voted { background: var(--warn); color: var(--accent-ink); border-color: var(--warn); }
+
+/* Desktop: two-column layout — sticky sidebar on the left, card column on the right.
+   Below 760px the layout falls through to the mobile flow untouched. */
+@media (min-width: 760px) {
+  .app {
+    max-width: 1000px;
+    padding: 40px 32px 64px;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 40px;
+    align-items: start;
+  }
+  .sidebar {
+    position: sticky;
+    top: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  header { margin-bottom: 4px; }
+  .picker {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    margin: 0;
+    padding: 0;
+  }
+  .slider-row { margin-bottom: 0; }
+  .cards { max-width: 640px; }
+}
+
