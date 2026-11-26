@@ -5,7 +5,7 @@ export const THRESHOLDS = {
   ecDrainRise: 1.0,              // today's filtered drain EC vs mean of previous 3 days
   nightTempAboveVentSp: 0.5,     // °C above the ventilation setpoint, for 2 nights in a row
   slabWCDropOver3Days: 3.0,      // % points drop, cumulative, over 3 days
-  harvestDropVsPrevWeek: 0.2,    // fractional drop (0.2 = 20% below previous harvest)
+  harvestRateDropVsPrev: 0.2,    // fractional drop in kg/m²/day vs previous interval
 };
 
 function last(arr, n) {
@@ -136,36 +136,61 @@ function ruleSlabDrying(days, todayIdx, cfg) {
   };
 }
 
-// Rule 4: today's harvest kg/m² lower than the previous harvest row, by > fraction.
-function ruleHarvestDrop(days, todayIdx, cfg) {
+// Days between two YYYY-MM-DD strings. Positive if b is after a.
+function daysBetween(a, b) {
+  return Math.round((new Date(b) - new Date(a)) / 86400000);
+}
+
+// Rule 4: kg/m²/day on today's harvest lower than the previous harvest's rate.
+// Harvests come every 3-5 days; comparing per-harvest totals confuses "smaller
+// pick" with "shorter gap", so we normalise to kg/m² per day since the previous
+// harvest and compare that against the previous interval's rate.
+function ruleHarvestRateDrop(days, todayIdx, cfg) {
   const today = days[todayIdx];
   if (today.ProdA == null) return null;
-  // Find the previous day with a ProdA number.
-  let prev = null;
+  // Find previous harvest and the one before it.
+  let prevIdx = -1, prevPrevIdx = -1;
   for (let i = todayIdx - 1; i >= 0; i--) {
-    if (days[i].ProdA != null) { prev = days[i]; break; }
+    if (days[i].ProdA == null) continue;
+    if (prevIdx < 0) prevIdx = i;
+    else { prevPrevIdx = i; break; }
   }
-  if (!prev || prev.ProdA === 0) return null;
-  const drop = (prev.ProdA - today.ProdA) / prev.ProdA;
-  if (drop < cfg.harvestDropVsPrevWeek) return null;
-  // chart: all harvest rows up to today
-  const series = days
+  if (prevIdx < 0 || prevPrevIdx < 0) return null;
+  const prev = days[prevIdx];
+  const prevPrev = days[prevPrevIdx];
+  const gapToday = daysBetween(prev.date, today.date);
+  const gapPrev = daysBetween(prevPrev.date, prev.date);
+  if (gapToday <= 0 || gapPrev <= 0) return null;
+  const rateToday = today.ProdA / gapToday;
+  const ratePrev = prev.ProdA / gapPrev;
+  if (ratePrev === 0) return null;
+  const drop = (ratePrev - rateToday) / ratePrev;
+  if (drop < cfg.harvestRateDropVsPrev) return null;
+  // Chart the per-day rate for the last few harvests.
+  const picks = days
     .slice(0, todayIdx + 1)
-    .filter((d) => d.ProdA != null)
+    .map((d, i) => ({ i, d }))
+    .filter((x) => x.d.ProdA != null);
+  const series = picks
     .slice(-6)
-    .map((d) => ({ date: d.date, value: d.ProdA }));
+    .map((x, k, arr) => {
+      const prevPick = k > 0 ? arr[k - 1].d
+        : (picks.indexOf(x) > 0 ? picks[picks.indexOf(x) - 1].d : null);
+      const gap = prevPick ? daysBetween(prevPick.date, x.d.date) : null;
+      return { date: x.d.date, value: gap && gap > 0 ? x.d.ProdA / gap : null };
+    });
   return {
-    id: 'harvest_drop',
-    title: `Class-A harvest down ${(drop * 100).toFixed(0)}% vs last harvest`,
-    why: 'A big single-week drop usually points to a flowering or truss-set issue 6–7 weeks ago, or to fruit that is not sizing up.',
+    id: 'harvest_rate_drop',
+    title: `Class-A pick rate down ${(drop * 100).toFixed(0)}% vs last interval`,
+    why: `Kg/m² per day between the last two harvests fell from ${ratePrev.toFixed(2)} to ${rateToday.toFixed(2)}. Pick-to-pick variation is normal; worth watching whether the next pick recovers.`,
     numbers: [
-      { label: 'Today', value: today.ProdA.toFixed(2), unit: 'kg/m²' },
-      { label: 'Last harvest', value: prev.ProdA.toFixed(2), unit: 'kg/m²' },
+      { label: 'Today', value: rateToday.toFixed(2), unit: 'kg/m²/d' },
+      { label: 'Prev interval', value: ratePrev.toFixed(2), unit: 'kg/m²/d' },
       { label: 'Change', value: `-${(drop * 100).toFixed(0)}`, unit: '%' },
     ],
-    chart: { kind: 'bar', series, unit: 'kg/m²', label: 'Class A harvest' },
+    chart: { kind: 'bar', series, unit: 'kg/m²/d', label: 'Pick rate' },
     severity: drop * 10,
-    rule: `(prev ProdA - today ProdA) / prev ProdA > ${cfg.harvestDropVsPrevWeek}`,
+    rule: `(prev rate - today rate) / prev rate > ${cfg.harvestRateDropVsPrev}, where rate = ProdA / days since previous harvest`,
   };
 }
 
@@ -174,7 +199,7 @@ export function detect(days, todayIdx, cfg = THRESHOLDS) {
     ruleDrainEcRise(days, todayIdx, cfg),
     ruleWarmerThanPlanned(days, todayIdx, cfg),
     ruleSlabDrying(days, todayIdx, cfg),
-    ruleHarvestDrop(days, todayIdx, cfg),
+    ruleHarvestRateDrop(days, todayIdx, cfg),
   ].filter(Boolean);
   // Biggest deviation first, cap at 3.
   candidates.sort((a, b) => (b.severity ?? 0) - (a.severity ?? 0));
