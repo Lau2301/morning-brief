@@ -1,0 +1,14 @@
+node_modules
+dist
+.vite
+.env
+.env.*
+.claude/
+.playwright-mcp/
+.DS_Store
+
+# Raw greenhouse data — too big for the repo, download separately (see README).
+data/
+
+# Screenshots from local playwright runs.
+*.png
